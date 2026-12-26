@@ -1,7 +1,7 @@
-Bottom: c5079243ba63cb3e28d347ab41dc73dac2415a6d
-Top:    33fbc7e13ef078f393436c92644bda0234329526
+Bottom: 2ef13d3af7bab4808827cbf64bc7417f2ca192b5
+Top:    fc3359d3a0b89a03616523c31463284b747acb5b
 Author: Samuel Gyger <samuel@gyger.tech>
-Date:   2026-10-30 15:24:25 +0100
+Date:   2026-12-26 17:35:11 +0000
 
 Add converter for legacy Gingko Desktop 2.x .gko archives
 

@@ -1,7 +1,7 @@
-Bottom: 501d104df5da49f1c8142c7ee7548cb879280273
-Top:    4937456839c83272567438b762c877a6c714e5a1
+Bottom: dd77e16333b5ad3021718640e5675f2556fb260b
+Top:    1aac06624872a1c7d4dc7f5d5d843d50266cd589
 Author: Samuel Gyger <samuel@gyger.tech>
-Date:   2026-10-30 15:24:25 +0100
+Date:   2026-12-26 17:35:11 +0000
 
 Live-reload documents when the file changes on disk
 

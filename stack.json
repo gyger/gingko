@@ -1,35 +1,35 @@
 {
   "version": 5,
-  "prev": "484fe8d5ab34428b4c17ba0f5dab4cfc8f8831b5",
-  "head": "31d2f201829feb8b5b14669e3060bd9e391c7f6a",
+  "prev": "9b1aaed31a1d8f855f05310e87b7066fcd8aacd3",
+  "head": "d89868009502c10d83910aca72ae1abb1e8809ab",
   "applied": [
     "overlay-workflow",
-    "tauri-desktop-app"
-  ],
-  "unapplied": [
+    "tauri-desktop-app",
     "legacy-gko-converter",
     "desktop-themes-and-shortcut-tray",
     "live-reload-on-disk-change",
     "windows-installer-ci",
-    "katex-math",
+    "katex-math"
+  ],
+  "unapplied": [
     "desktop-ui-polish"
   ],
   "hidden": [],
   "patches": {
     "desktop-themes-and-shortcut-tray": {
-      "oid": "324cc0fb2e939e936eecbbd8fdec569a38333216"
+      "oid": "fe74d3e0fd2a7d9f9012faa40d73907a3417633c"
     },
     "desktop-ui-polish": {
       "oid": "253b4a6a753f838b67503d76793fa5ac36c8afc4"
     },
     "katex-math": {
-      "oid": "0e9a32345ae537aace7467952917e1ddd1721b74"
+      "oid": "d89868009502c10d83910aca72ae1abb1e8809ab"
     },
     "legacy-gko-converter": {
-      "oid": "1fd8160e25f9ce12291d750224374d17096285a5"
+      "oid": "bdb542a21e053c0b9c39bd391b8db445a24a2867"
     },
     "live-reload-on-disk-change": {
-      "oid": "4b0de1f2c98c0fa8c681524d17cfc03190a467b0"
+      "oid": "0735cfc7d7cbc0b3e9e1eed740e12b5ec7a9e6c7"
     },
     "overlay-workflow": {
       "oid": "9700562e01bc6f83cf58fc9906391dab22e5d0f8"
@@ -38,7 +38,7 @@
       "oid": "31d2f201829feb8b5b14669e3060bd9e391c7f6a"
     },
     "windows-installer-ci": {
-      "oid": "0c5ed0aa908b049e8ee767458bd568cb61c579a2"
+      "oid": "ea7cc0875d55e8d5b13d488e23c05fd0b2d701bc"
     }
   }
 }

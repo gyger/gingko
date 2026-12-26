@@ -1,7 +1,7 @@
-Bottom: 33fbc7e13ef078f393436c92644bda0234329526
-Top:    501d104df5da49f1c8142c7ee7548cb879280273
+Bottom: fc3359d3a0b89a03616523c31463284b747acb5b
+Top:    dd77e16333b5ad3021718640e5675f2556fb260b
 Author: Samuel Gyger <samuel@gyger.tech>
-Date:   2026-10-30 15:24:25 +0100
+Date:   2026-12-26 17:35:11 +0000
 
 Enable themes and the keyboard-shortcut tray in the desktop app
 
