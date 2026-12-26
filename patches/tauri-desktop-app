@@ -1,7 +1,7 @@
-Bottom: 2cc63d712526fd928ca2bd499135c4c61abea69d
-Top:    c5079243ba63cb3e28d347ab41dc73dac2415a6d
+Bottom: c2f0bad0dd5f95fa1151081e6a98eb958d7845f2
+Top:    c2f0bad0dd5f95fa1151081e6a98eb958d7845f2
 Author: Samuel Gyger <samuel@gyger.tech>
-Date:   2026-10-30 15:24:25 +0100
+Date:   2026-12-26 17:32:30 +0000
 
 Reimplement the desktop app with Tauri 2, reusing the web app's Elm code
 
