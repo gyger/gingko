@@ -1,10 +1,12 @@
 {
   "version": 5,
-  "prev": "bd7891eabbf0210c8ced897e9f3c06aef6c96bc4",
-  "head": "48b20e30ebcbd29fe40746c0ceeb4646d2ee7ff8",
+  "prev": "9faa236f76e408ef27f4453e8dfcf1be99993b7a",
+  "head": "026ab2f5051869716b661e5f6f0f8259443e6393",
   "applied": [
     "overlay-workflow",
-    "tauri-desktop-app",
+    "tauri-desktop-app"
+  ],
+  "unapplied": [
     "legacy-gko-converter",
     "desktop-themes-and-shortcut-tray",
     "live-reload-on-disk-change",
@@ -12,7 +14,6 @@
     "katex-math",
     "desktop-ui-polish"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "desktop-themes-and-shortcut-tray": {
