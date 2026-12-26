@@ -1,7 +1,7 @@
-Bottom: 5ec4117c63a2f809163a78dc94ae601f08e297f9
-Top:    2ec6ed1d3e95eb188345d3e41d6ae03a5cba1fbd
+Bottom: 56db10238dac80fff5bcf17c170cc55f70d8950d
+Top:    56db10238dac80fff5bcf17c170cc55f70d8950d
 Author: Samuel Gyger <samuel.gyger@uni-saarland.de>
-Date:   2026-12-26 17:41:27 +0000
+Date:   2026-12-26 18:45:31 +0000
 
 Render LaTeX math in cards with KaTeX
 

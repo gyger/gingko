@@ -1,7 +1,7 @@
-Bottom: 1aac06624872a1c7d4dc7f5d5d843d50266cd589
-Top:    5ec4117c63a2f809163a78dc94ae601f08e297f9
+Bottom: cef585f60fe00facea7d8833c39cbbf1925835ea
+Top:    56db10238dac80fff5bcf17c170cc55f70d8950d
 Author: Samuel Gyger <samuel@gyger.tech>
-Date:   2026-12-26 17:41:27 +0000
+Date:   2026-12-26 18:45:31 +0000
 
 Build the Windows installer on GitHub for the commit tagged `build`
 
