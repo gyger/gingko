@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "82b08750a48601af8cd7613955968b410f3f14e5",
-  "head": "906f345b37c63bfcd9e764432011b7d2efb29089",
+  "prev": "bd7891eabbf0210c8ced897e9f3c06aef6c96bc4",
+  "head": "48b20e30ebcbd29fe40746c0ceeb4646d2ee7ff8",
   "applied": [
     "overlay-workflow",
     "tauri-desktop-app",
@@ -16,28 +16,28 @@
   "hidden": [],
   "patches": {
     "desktop-themes-and-shortcut-tray": {
-      "oid": "fe74d3e0fd2a7d9f9012faa40d73907a3417633c"
+      "oid": "34d476afdae4b1a375db7d3bd99d743fa52d972b"
     },
     "desktop-ui-polish": {
-      "oid": "906f345b37c63bfcd9e764432011b7d2efb29089"
+      "oid": "48b20e30ebcbd29fe40746c0ceeb4646d2ee7ff8"
     },
     "katex-math": {
-      "oid": "4b6cb1d107e89bee0f8b05b88eeca83d00e3757c"
+      "oid": "c37a456add15eb8fb6f16d837c11c150cdd2f9c9"
     },
     "legacy-gko-converter": {
-      "oid": "bdb542a21e053c0b9c39bd391b8db445a24a2867"
+      "oid": "437169aec9833e16a4987e0259719cdd07cdb68b"
     },
     "live-reload-on-disk-change": {
-      "oid": "0735cfc7d7cbc0b3e9e1eed740e12b5ec7a9e6c7"
+      "oid": "ad07cbcb743426fd9cdf6b672ef525550d1690cd"
     },
     "overlay-workflow": {
       "oid": "9700562e01bc6f83cf58fc9906391dab22e5d0f8"
     },
     "tauri-desktop-app": {
-      "oid": "31d2f201829feb8b5b14669e3060bd9e391c7f6a"
+      "oid": "026ab2f5051869716b661e5f6f0f8259443e6393"
     },
     "windows-installer-ci": {
-      "oid": "ea7cc0875d55e8d5b13d488e23c05fd0b2d701bc"
+      "oid": "77614756142c9b5b4fcd82ee767d702f8227a9d4"
     }
   }
 }
