@@ -1,8 +1,9 @@
 {
   "version": 5,
-  "prev": "62f707b38fee3d234eb93e43236f68e22aaba7c3",
-  "head": "253b4a6a753f838b67503d76793fa5ac36c8afc4",
-  "applied": [
+  "prev": "d2997d63acf32ec6f3dac3192193774d93120eef",
+  "head": "23372d973489ed518bb06983fbde2f7f90bd64fb",
+  "applied": [],
+  "unapplied": [
     "overlay-workflow",
     "tauri-desktop-app",
     "legacy-gko-converter",
@@ -12,7 +13,6 @@
     "katex-math",
     "desktop-ui-polish"
   ],
-  "unapplied": [],
   "hidden": [],
   "patches": {
     "desktop-themes-and-shortcut-tray": {
