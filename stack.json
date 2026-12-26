@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "5686c6f2517c0ffb71cc0200ef1dcd027cc4c3b0",
-  "head": "a080dd5c075e32072ed6d0531ac7262220737678",
+  "prev": "479a15366abd43a3000a35bc65b5433705e07d81",
+  "head": "99f9470902237c42b80c0e6b341ea960bb3c14d6",
   "applied": [
     "overlay-workflow",
     "tauri-desktop-app",
@@ -9,8 +9,7 @@
     "desktop-themes-and-shortcut-tray",
     "live-reload-on-disk-change",
     "windows-installer-ci",
-    "katex-math",
-    "refresh-temp"
+    "katex-math"
   ],
   "unapplied": [
     "desktop-ui-polish"
@@ -24,7 +23,7 @@
       "oid": "48b20e30ebcbd29fe40746c0ceeb4646d2ee7ff8"
     },
     "katex-math": {
-      "oid": "265c90f2baf4cfea2bfc4099ca64bc566a22b72c"
+      "oid": "99f9470902237c42b80c0e6b341ea960bb3c14d6"
     },
     "legacy-gko-converter": {
       "oid": "2a2116cb8b98eafe069a8861e61730383fa51178"
@@ -34,9 +33,6 @@
     },
     "overlay-workflow": {
       "oid": "9700562e01bc6f83cf58fc9906391dab22e5d0f8"
-    },
-    "refresh-temp": {
-      "oid": "a080dd5c075e32072ed6d0531ac7262220737678"
     },
     "tauri-desktop-app": {
       "oid": "ccb68ab981baa99a5761293a8ec477c98d30b9de"
