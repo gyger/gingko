@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "5773f3b540889e9dadc4646db288959daf79b55f",
-  "head": "e92077290dacd257b2d743265291fa1cf324e4ec",
+  "prev": "2f72a9c11b3718923db582f0078f6d96cbe81d8d",
+  "head": "842cc65db968883e114491388b6a8e749f256bfa",
   "applied": [
     "overlay-workflow",
     "tauri-desktop-app",
@@ -11,8 +11,7 @@
     "windows-installer-ci",
     "katex-math",
     "desktop-ui-polish",
-    "embedded-web-server",
-    "refresh-temp"
+    "embedded-web-server"
   ],
   "unapplied": [],
   "hidden": [],
@@ -24,7 +23,7 @@
       "oid": "9f3e78c4da2a8da62c734b64af4f78d0e888ee47"
     },
     "embedded-web-server": {
-      "oid": "6b05cdc38c4438f53d466f30a37476653b5e8ba0"
+      "oid": "842cc65db968883e114491388b6a8e749f256bfa"
     },
     "katex-math": {
       "oid": "99f9470902237c42b80c0e6b341ea960bb3c14d6"
@@ -37,9 +36,6 @@
     },
     "overlay-workflow": {
       "oid": "9700562e01bc6f83cf58fc9906391dab22e5d0f8"
-    },
-    "refresh-temp": {
-      "oid": "e92077290dacd257b2d743265291fa1cf324e4ec"
     },
     "tauri-desktop-app": {
       "oid": "ccb68ab981baa99a5761293a8ec477c98d30b9de"
