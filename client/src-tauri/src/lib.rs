@@ -2,18 +2,20 @@
 // Port of the Electron main process (src/electron/main.js).
 
 mod legacy;
+mod web;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use tauri::menu::{
-    IsMenuItem, Menu, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder,
+    CheckMenuItem, CheckMenuItemBuilder, IsMenuItem, Menu, MenuItem, MenuItemBuilder,
+    PredefinedMenuItem, Submenu, SubmenuBuilder,
 };
 use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry,
@@ -21,6 +23,7 @@ use tauri::{
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
+use tokio::sync::broadcast;
 
 /* ==== State ==== */
 
@@ -44,6 +47,7 @@ struct DocState {
 struct MenuHandles {
     menu: Menu<Wry>,
     recent: Submenu<Wry>,
+    web_server: CheckMenuItem<Wry>,
     // Document windows only.
     save: Option<MenuItem<Wry>>,
     // Text commands while a card is edited, card commands otherwise; one of
@@ -59,7 +63,12 @@ struct DocMenuState {
     is_edit_mode: bool,
 }
 
-#[derive(Default)]
+struct WebWatchEntry {
+    ref_count: usize,
+    last_hash: Option<[u8; 20]>,
+    watcher: Option<notify::RecommendedWatcher>,
+}
+
 struct AppState {
     docs: Mutex<HashMap<String, DocState>>,
     doc_counter: Mutex<u32>,
@@ -69,6 +78,27 @@ struct AppState {
     // requests (e.g. a double-click in the home window) can't open the same
     // file twice.
     opening: Mutex<()>,
+    // Serialises read-modify-write updates to settings.json across desktop & web.
+    settings_lock: Mutex<()>,
+    web_server: web::WebServerManager,
+    web_events: broadcast::Sender<web::WebEvent>,
+    web_watchers: Mutex<HashMap<PathBuf, WebWatchEntry>>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        let (web_events, _) = broadcast::channel(64);
+        Self {
+            docs: Mutex::new(HashMap::new()),
+            doc_counter: Mutex::new(0),
+            menus: Mutex::new(HashMap::new()),
+            opening: Mutex::new(()),
+            settings_lock: Mutex::new(()),
+            web_server: web::WebServerManager::default(),
+            web_events,
+            web_watchers: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -121,10 +151,18 @@ fn get_recent_documents(app: &AppHandle) -> Vec<RecentDoc> {
 }
 
 fn set_recent_documents(app: &AppHandle, docs: &[RecentDoc]) {
-    let mut settings = load_settings(app);
-    settings["recentDocuments"] = serde_json::to_value(docs).unwrap_or(json!([]));
-    save_settings(app, &settings);
+    {
+        let state = app.state::<AppState>();
+        let _lock = state.settings_lock.lock().unwrap();
+        let mut settings = load_settings(app);
+        settings["recentDocuments"] = serde_json::to_value(docs).unwrap_or(json!([]));
+        save_settings(app, &settings);
+    }
     refresh_recent_menus(app);
+    let _ = app
+        .state::<AppState>()
+        .web_events
+        .send(web::WebEvent::DocsListChanged);
 }
 
 fn add_to_recent_documents(app: &AppHandle, file_path: &Path) {
@@ -263,7 +301,7 @@ fn start_watching(app: &AppHandle, label: &str) {
         }
         // Let in-progress writes settle before reading.
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let content = {
+        let changed = {
             let state: State<AppState> = app2.state();
             let mut docs = state.docs.lock().unwrap();
             let Some(doc) = docs.get_mut(&label2).filter(|d| d.file_path == path) else {
@@ -277,10 +315,21 @@ fn start_watching(app: &AppHandle, label: &str) {
                 return;
             }
             doc.last_saved_hash = Some(hash);
-            String::from_utf8(bytes)
+            String::from_utf8(bytes).ok().map(|c| (c, hex::encode(hash)))
         };
-        if let (Ok(content), Some(win)) = (content, app2.get_webview_window(&label2)) {
-            let _ = win.emit_to(win.label(), "file-changed", content);
+        if let Some((content, hash_hex)) = changed {
+            if let Some(win) = app2.get_webview_window(&label2) {
+                let _ = win.emit_to(win.label(), "file-changed", &content);
+            }
+            let _ = app2
+                .state::<AppState>()
+                .web_events
+                .send(web::WebEvent::FileChanged {
+                    doc_id: web::doc_id_for_path(&path),
+                    content,
+                    hash: hash_hex,
+                    origin_client_id: None,
+                });
         }
     });
     let Ok(mut watcher) = watcher else { return };
@@ -309,6 +358,14 @@ fn title_text(file_path: &Path) -> String {
 }
 
 /* ==== Menu ==== */
+
+fn web_server_menu_label(port: u16, running: bool) -> String {
+    if running {
+        format!("&Web Server (127.0.0.1:{})", port)
+    } else {
+        "&Web Server (Off)".to_string()
+    }
+}
 
 fn build_menu(app: &AppHandle, doc: Option<DocMenuState>) -> tauri::Result<MenuHandles> {
     let recent = SubmenuBuilder::new(app, "Open &Recent").build()?;
@@ -346,6 +403,16 @@ fn build_menu(app: &AppHandle, doc: Option<DocMenuState>) -> tauri::Result<MenuH
             .item(&MenuItemBuilder::with_id("menu:export", "Export...").build(app)?);
         save = Some(item);
     }
+
+    let running_port = app.state::<AppState>().web_server.running_port();
+    let web_port = running_port.unwrap_or_else(|| web_server_port(app));
+    let web_server = CheckMenuItemBuilder::with_id(
+        "menu:webserver",
+        web_server_menu_label(web_port, running_port.is_some()),
+    )
+    .checked(running_port.is_some())
+    .build(app)?;
+    file_menu = file_menu.separator().item(&web_server);
 
     #[cfg(not(target_os = "macos"))]
     {
@@ -417,6 +484,7 @@ fn build_menu(app: &AppHandle, doc: Option<DocMenuState>) -> tauri::Result<MenuH
     Ok(MenuHandles {
         menu,
         recent,
+        web_server,
         save,
         edit_text,
         edit_card,
@@ -474,6 +542,21 @@ fn refresh_recent_menus(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         for m in app2.state::<AppState>().menus.lock().unwrap().values() {
             let _ = fill_recent_menu(&app2, &m.recent);
+        }
+    });
+}
+
+fn refresh_web_server_menus(app: &AppHandle) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state: State<AppState> = app2.state();
+        let running_port = state.web_server.running_port();
+        let port = running_port.unwrap_or_else(|| web_server_port(&app2));
+        let label = web_server_menu_label(port, running_port.is_some());
+        let checked = running_port.is_some();
+        for m in state.menus.lock().unwrap().values() {
+            let _ = m.web_server.set_text(&label);
+            let _ = m.web_server.set_checked(checked);
         }
     });
 }
@@ -545,6 +628,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         "menu:new" => open_doc_off_main(app, None, true),
         "menu:open" => open_file_dialog(app),
+        "menu:webserver" => toggle_web_server(app),
         // Close each window instead of exiting, so documents run their close
         // handling (save prompt for untitled docs, pending saves). The app
         // exits once the last window is gone.
@@ -777,6 +861,7 @@ fn create_doc_window(
         .map_err(|e| e.to_string())?;
 
     start_watching(app, &label);
+    let _ = state.web_events.send(web::WebEvent::DocsListChanged);
 
     Ok(())
 }
@@ -788,6 +873,7 @@ fn cleanup_doc_window(app: &AppHandle, label: &str) {
     let doc = state.docs.lock().unwrap().remove(label);
     if let Some(doc) = doc {
         let _ = fs::remove_file(swp_path(&doc.file_path));
+        let _ = state.web_events.send(web::WebEvent::DocsListChanged);
     }
 }
 
@@ -895,23 +981,31 @@ fn save_file(
     state: State<AppState>,
     data: String,
 ) -> Result<(String, f64, bool), String> {
-    let mut docs = state.docs.lock().unwrap();
-    let doc = docs
-        .get_mut(window.label())
-        .ok_or_else(|| format!("No doc state for window {}", window.label()))?;
+    let (file_path, is_untitled, hash_hex) = {
+        let mut docs = state.docs.lock().unwrap();
+        let doc = docs
+            .get_mut(window.label())
+            .ok_or_else(|| format!("No doc state for window {}", window.label()))?;
 
-    // Record the hash before writing, so the file watcher ignores this save.
-    doc.last_saved_hash = Some(sha1_of(data.as_bytes()));
+        // Record the hash before writing, so the file watcher ignores this save.
+        let hash = sha1_of(data.as_bytes());
+        doc.last_saved_hash = Some(hash);
 
-    let swp = swp_path(&doc.file_path);
-    fs::write(&swp, &data).map_err(|e| e.to_string())?;
-    fs::copy(&swp, &doc.file_path).map_err(|e| e.to_string())?;
+        let swp = swp_path(&doc.file_path);
+        fs::write(&swp, &data).map_err(|e| e.to_string())?;
+        fs::copy(&swp, &doc.file_path).map_err(|e| e.to_string())?;
 
-    Ok((
-        doc.file_path.to_string_lossy().to_string(),
-        now_ms(),
-        doc.is_untitled,
-    ))
+        (doc.file_path.clone(), doc.is_untitled, hex::encode(hash))
+    };
+
+    let _ = state.web_events.send(web::WebEvent::FileChanged {
+        doc_id: web::doc_id_for_path(&file_path),
+        content: data,
+        hash: hash_hex,
+        origin_client_id: None,
+    });
+
+    Ok((file_path.to_string_lossy().to_string(), now_ms(), is_untitled))
 }
 
 #[tauri::command(async)]
@@ -988,6 +1082,21 @@ fn commit_data(
     persist_undo_data(&app, &doc.file_path, &doc.undo_data)
 }
 
+fn update_file_setting(app: &AppHandle, file_path: &Path, key: &str, value: Value) {
+    let path_str = file_path.to_string_lossy().to_string();
+    let state = app.state::<AppState>();
+    let _lock = state.settings_lock.lock().unwrap();
+    let mut settings = load_settings(app);
+    if !settings["fileSettings"].is_object() {
+        settings["fileSettings"] = json!({});
+    }
+    if !settings["fileSettings"][&path_str].is_object() {
+        settings["fileSettings"][&path_str] = json!({});
+    }
+    settings["fileSettings"][&path_str][key] = value;
+    save_settings(app, &settings);
+}
+
 #[tauri::command(async)]
 fn local_store_set(
     app: AppHandle,
@@ -996,22 +1105,14 @@ fn local_store_set(
     key: String,
     value: Value,
 ) {
-    let path_str = {
+    let path = {
         let docs = state.docs.lock().unwrap();
         match docs.get(window.label()) {
-            Some(doc) => doc.file_path.to_string_lossy().to_string(),
+            Some(doc) => doc.file_path.clone(),
             None => return,
         }
     };
-    let mut settings = load_settings(&app);
-    if !settings["fileSettings"].is_object() {
-        settings["fileSettings"] = json!({});
-    }
-    if !settings["fileSettings"][&path_str].is_object() {
-        settings["fileSettings"][&path_str] = json!({});
-    }
-    settings["fileSettings"][&path_str][&key] = value;
-    save_settings(&app, &settings);
+    update_file_setting(&app, &path, &key, value);
 }
 
 #[tauri::command(async)]
@@ -1021,14 +1122,21 @@ fn set_edit_mode(
     state: State<AppState>,
     is_edit_mode: bool,
 ) {
-    {
+    let doc_id = {
         let mut docs = state.docs.lock().unwrap();
         match docs.get_mut(window.label()) {
-            Some(doc) if doc.is_edit_mode != is_edit_mode => doc.is_edit_mode = is_edit_mode,
+            Some(doc) if doc.is_edit_mode != is_edit_mode => {
+                doc.is_edit_mode = is_edit_mode;
+                web::doc_id_for_path(&doc.file_path)
+            }
             _ => return,
         }
-    }
+    };
     update_doc_menu(&app, window.label());
+    let _ = state.web_events.send(web::WebEvent::DesktopEditMode {
+        doc_id,
+        editing: is_edit_mode,
+    });
 }
 
 #[tauri::command(async)]
@@ -1176,6 +1284,544 @@ fn close_document(window: WebviewWindow) {
     let _ = window.destroy();
 }
 
+/* ==== Embedded Web Server ==== */
+
+fn web_server_enabled(app: &AppHandle) -> bool {
+    if let Ok(val) = std::env::var("GINGKO_WEB_SERVER") {
+        return val == "1" || val.eq_ignore_ascii_case("true");
+    }
+    load_settings(app)
+        .get("webServerEnabled")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+fn web_server_port(app: &AppHandle) -> u16 {
+    if let Some(p) = std::env::var("GINGKO_WEB_PORT")
+        .ok()
+        .and_then(|s| s.parse::<u16>().ok())
+    {
+        return p;
+    }
+    load_settings(app)
+        .get("webServerPort")
+        .and_then(|v| v.as_u64())
+        .and_then(|p| u16::try_from(p).ok())
+        .unwrap_or(web::DEFAULT_PORT)
+}
+
+fn set_web_server_enabled(app: &AppHandle, enabled: bool) {
+    let state = app.state::<AppState>();
+    let _lock = state.settings_lock.lock().unwrap();
+    let mut settings = load_settings(app);
+    settings["webServerEnabled"] = json!(enabled);
+    save_settings(app, &settings);
+}
+
+fn start_web_server(app: &AppHandle) -> Result<u16, String> {
+    let port = web_server_port(app);
+    let backend = Arc::new(TauriWebBackend { app: app.clone() });
+    let tauri::async_runtime::RuntimeHandle::Tokio(rt) = tauri::async_runtime::handle();
+    let actual_port = app
+        .state::<AppState>()
+        .web_server
+        .start(&rt, backend, port)?;
+    refresh_web_server_menus(app);
+    Ok(actual_port)
+}
+
+fn stop_web_server(app: &AppHandle) {
+    app.state::<AppState>().web_server.stop();
+    refresh_web_server_menus(app);
+}
+
+fn toggle_web_server(app: &AppHandle) {
+    let app = app.clone();
+    // Off the main thread so any error dialog cannot deadlock on Windows.
+    std::thread::spawn(move || {
+        let is_running = app.state::<AppState>().web_server.is_running();
+        if is_running {
+            stop_web_server(&app);
+            set_web_server_enabled(&app, false);
+        } else {
+            match start_web_server(&app) {
+                Ok(_) => set_web_server_enabled(&app, true),
+                Err(e) => {
+                    refresh_web_server_menus(&app);
+                    app.dialog()
+                        .message(format!("Failed to start web server:\n{}", e))
+                        .title("Web Server Error")
+                        .kind(MessageDialogKind::Error)
+                        .blocking_show();
+                }
+            }
+        }
+    });
+}
+
+struct WebWatchGuard {
+    app: AppHandle,
+    path: PathBuf,
+}
+
+impl Drop for WebWatchGuard {
+    fn drop(&mut self) {
+        let dropped_watcher = {
+            let state: State<AppState> = self.app.state();
+            let mut watchers = state.web_watchers.lock().unwrap();
+            if let Some(entry) = watchers.get_mut(&self.path) {
+                entry.ref_count = entry.ref_count.saturating_sub(1);
+                if entry.ref_count == 0 {
+                    watchers.remove(&self.path).and_then(|e| e.watcher)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+        // Drop outside the lock (on macOS dropping a watcher waits for its callback).
+        drop(dropped_watcher);
+    }
+}
+
+struct TauriWebBackend {
+    app: AppHandle,
+}
+
+impl TauriWebBackend {
+    /// Resolves an opaque document ID exclusively against open desktop windows
+    /// and the recent-documents list, preventing arbitrary filesystem access.
+    fn resolve_doc(&self, id: &str) -> Option<(PathBuf, Option<String>, bool, bool)> {
+        let state: State<AppState> = self.app.state();
+        {
+            let docs = state.docs.lock().unwrap();
+            for (label, doc) in docs.iter() {
+                if web::doc_id_for_path(&doc.file_path) == id {
+                    return Some((
+                        doc.file_path.clone(),
+                        Some(label.clone()),
+                        doc.is_untitled,
+                        doc.is_edit_mode,
+                    ));
+                }
+            }
+        }
+        for rd in get_recent_documents(&self.app) {
+            let path = PathBuf::from(&rd.path);
+            if path.is_file() && web::doc_id_for_path(&path) == id {
+                return Some((path, None, false, false));
+            }
+        }
+        None
+    }
+
+    fn display_name(path: &Path) -> String {
+        path.file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                path.file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Document".into())
+            })
+    }
+
+    fn file_name_str(path: &Path) -> String {
+        path.file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "document.gkw".into())
+    }
+}
+
+impl web::WebBackend for TauriWebBackend {
+    fn list_docs(&self) -> Vec<web::WebDocSummary> {
+        let recent = get_recent_documents(&self.app);
+        let recent_atime: HashMap<String, f64> = recent
+            .iter()
+            .map(|rd| (web::doc_id_for_path(Path::new(&rd.path)), rd.atime_ms))
+            .collect();
+
+        let mut seen = HashSet::new();
+        let mut open_list = Vec::new();
+        {
+            let state: State<AppState> = self.app.state();
+            let docs = state.docs.lock().unwrap();
+            for doc in docs.values() {
+                let id = web::doc_id_for_path(&doc.file_path);
+                seen.insert(id.clone());
+                let mtime_ms = fs::metadata(&doc.file_path)
+                    .ok()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(to_ms)
+                    .unwrap_or_else(now_ms);
+                let atime_ms = recent_atime.get(&id).copied().unwrap_or(mtime_ms);
+                open_list.push(web::WebDocSummary {
+                    id,
+                    name: Self::display_name(&doc.file_path),
+                    is_open: true,
+                    is_untitled: doc.is_untitled,
+                    is_desktop_editing: doc.is_edit_mode,
+                    mtime_ms,
+                    atime_ms,
+                });
+            }
+        }
+        open_list.sort_by(|a, b| b.mtime_ms.total_cmp(&a.mtime_ms));
+
+        let mut recent_list = Vec::new();
+        for rd in recent {
+            let path = PathBuf::from(&rd.path);
+            if !path.is_file() {
+                continue;
+            }
+            let id = web::doc_id_for_path(&path);
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let mtime_ms = fs::metadata(&path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(to_ms)
+                .unwrap_or(rd.mtime_ms);
+            recent_list.push(web::WebDocSummary {
+                id,
+                name: if rd.name.is_empty() {
+                    Self::display_name(&path)
+                } else {
+                    rd.name
+                },
+                is_open: false,
+                is_untitled: false,
+                is_desktop_editing: false,
+                mtime_ms,
+                atime_ms: rd.atime_ms,
+            });
+        }
+        recent_list.sort_by(|a, b| b.atime_ms.total_cmp(&a.atime_ms));
+
+        open_list.extend(recent_list);
+        open_list
+    }
+
+    fn get_doc(&self, id: &str) -> Result<web::WebDocInit, web::WebError> {
+        let state: State<AppState> = self.app.state();
+        let (path, is_untitled, is_desktop_editing, is_open, bytes, undo_map) = {
+            let docs = state.docs.lock().unwrap();
+            if let Some((_, doc)) = docs
+                .iter()
+                .find(|(_, d)| web::doc_id_for_path(&d.file_path) == id)
+            {
+                let bytes = fs::read(&doc.file_path)
+                    .map_err(|e| web::WebError::Internal(e.to_string()))?;
+                (
+                    doc.file_path.clone(),
+                    doc.is_untitled,
+                    doc.is_edit_mode,
+                    true,
+                    bytes,
+                    doc.undo_data.clone(),
+                )
+            } else {
+                drop(docs);
+                let (path, _, is_untitled, is_desktop_editing) =
+                    self.resolve_doc(id).ok_or(web::WebError::NotFound)?;
+                let bytes =
+                    fs::read(&path).map_err(|e| web::WebError::Internal(e.to_string()))?;
+                let undo_map = load_undo_data(&self.app, &path);
+                (path, is_untitled, is_desktop_editing, false, bytes, undo_map)
+            }
+        };
+
+        let hash = hex::encode(sha1_of(&bytes));
+        let content =
+            String::from_utf8(bytes).map_err(|_| web::WebError::BadRequest("Not UTF-8".into()))?;
+        let file_settings = load_settings(&self.app)
+            .get("fileSettings")
+            .and_then(|s| s.get(path.to_string_lossy().as_ref()))
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        let undo_data = undo_map
+            .into_iter()
+            .map(|(k, mut obj)| {
+                if let Some(map) = obj.as_object_mut() {
+                    map.insert("_id".to_string(), json!(k));
+                }
+                obj
+            })
+            .collect();
+
+        Ok(web::WebDocInit {
+            id: id.to_string(),
+            name: Self::display_name(&path),
+            file_path: Self::file_name_str(&path),
+            file_data: Some(content),
+            file_settings,
+            undo_data,
+            is_untitled,
+            hash,
+            is_desktop_editing,
+            is_open,
+        })
+    }
+
+    fn get_doc_head(&self, id: &str) -> Result<web::WebDocHead, web::WebError> {
+        let state: State<AppState> = self.app.state();
+        let (bytes, is_desktop_editing, is_open) = {
+            let docs = state.docs.lock().unwrap();
+            if let Some((_, doc)) = docs
+                .iter()
+                .find(|(_, d)| web::doc_id_for_path(&d.file_path) == id)
+            {
+                let bytes = fs::read(&doc.file_path)
+                    .map_err(|e| web::WebError::Internal(e.to_string()))?;
+                (bytes, doc.is_edit_mode, true)
+            } else {
+                drop(docs);
+                let (path, _, _, _) = self.resolve_doc(id).ok_or(web::WebError::NotFound)?;
+                let bytes =
+                    fs::read(&path).map_err(|e| web::WebError::Internal(e.to_string()))?;
+                (bytes, false, false)
+            }
+        };
+        Ok(web::WebDocHead {
+            hash: hex::encode(sha1_of(&bytes)),
+            is_desktop_editing,
+            is_open,
+        })
+    }
+
+    fn save_doc(
+        &self,
+        id: &str,
+        req: web::WebSaveRequest,
+    ) -> Result<web::WebSaveResponse, web::WebError> {
+        let state: State<AppState> = self.app.state();
+        let (path, open_label, is_untitled, new_hash_hex) = {
+            let mut docs = state.docs.lock().unwrap();
+            let open_label = docs
+                .iter()
+                .find(|(_, d)| web::doc_id_for_path(&d.file_path) == id)
+                .map(|(l, _)| l.clone());
+
+            let (path, is_untitled) = if let Some(ref label) = open_label {
+                let d = docs.get(label).unwrap();
+                (d.file_path.clone(), d.is_untitled)
+            } else {
+                let mut found = None;
+                for rd in get_recent_documents(&self.app) {
+                    let p = PathBuf::from(&rd.path);
+                    if p.is_file() && web::doc_id_for_path(&p) == id {
+                        found = Some(p);
+                        break;
+                    }
+                }
+                let p = found.ok_or(web::WebError::NotFound)?;
+                (p, false)
+            };
+
+            let current_bytes =
+                fs::read(&path).map_err(|e| web::WebError::Internal(e.to_string()))?;
+            let current_hash = hex::encode(sha1_of(&current_bytes));
+            if !req.force {
+                if let Some(ref base) = req.base_hash {
+                    if base != &current_hash {
+                        let current_content = String::from_utf8(current_bytes).unwrap_or_default();
+                        return Err(web::WebError::Conflict {
+                            current_hash,
+                            content: current_content,
+                        });
+                    }
+                }
+            }
+
+            let new_hash = sha1_of(req.data.as_bytes());
+            let new_hash_hex = hex::encode(new_hash);
+
+            if let Some(ref label) = open_label {
+                if let Some(doc) = docs.get_mut(label) {
+                    doc.last_saved_hash = Some(new_hash);
+                }
+            }
+            if let Some(entry) = state.web_watchers.lock().unwrap().get_mut(&path) {
+                entry.last_hash = Some(new_hash);
+            }
+
+            let swp = swp_path(&path);
+            fs::write(&swp, &req.data).map_err(|e| web::WebError::Internal(e.to_string()))?;
+            fs::copy(&swp, &path).map_err(|e| web::WebError::Internal(e.to_string()))?;
+            if open_label.is_none() {
+                let _ = fs::remove_file(&swp);
+            }
+
+            (path, open_label, is_untitled, new_hash_hex)
+        };
+
+        if let Some(label) = open_label {
+            if let Some(win) = self.app.get_webview_window(&label) {
+                let _ = win.emit_to(win.label(), "file-changed", &req.data);
+            }
+        }
+        let _ = state.web_events.send(web::WebEvent::FileChanged {
+            doc_id: id.to_string(),
+            content: req.data,
+            hash: new_hash_hex.clone(),
+            origin_client_id: req.client_id,
+        });
+
+        Ok(web::WebSaveResponse {
+            file_path: Self::file_name_str(&path),
+            timestamp: now_ms(),
+            is_untitled,
+            hash: new_hash_hex,
+        })
+    }
+
+    fn commit_doc(&self, id: &str, objects: Vec<Value>) -> Result<(), web::WebError> {
+        let state: State<AppState> = self.app.state();
+        let mut docs = state.docs.lock().unwrap();
+        if let Some((_, doc)) = docs
+            .iter_mut()
+            .find(|(_, d)| web::doc_id_for_path(&d.file_path) == id)
+        {
+            for mut obj in objects {
+                if let Some(Value::String(oid)) =
+                    obj.as_object_mut().and_then(|m| m.remove("_id"))
+                {
+                    doc.undo_data.insert(oid, obj);
+                }
+            }
+            return persist_undo_data(&self.app, &doc.file_path, &doc.undo_data)
+                .map_err(web::WebError::Internal);
+        }
+        drop(docs);
+
+        let (path, _, _, _) = self.resolve_doc(id).ok_or(web::WebError::NotFound)?;
+        let mut undo_data = load_undo_data(&self.app, &path);
+        for mut obj in objects {
+            if let Some(Value::String(oid)) = obj.as_object_mut().and_then(|m| m.remove("_id")) {
+                undo_data.insert(oid, obj);
+            }
+        }
+        persist_undo_data(&self.app, &path, &undo_data).map_err(web::WebError::Internal)
+    }
+
+    fn set_doc_setting(
+        &self,
+        id: &str,
+        key: String,
+        value: Value,
+    ) -> Result<(), web::WebError> {
+        let (path, _, _, _) = self.resolve_doc(id).ok_or(web::WebError::NotFound)?;
+        update_file_setting(&self.app, &path, &key, value);
+        Ok(())
+    }
+
+    fn export_docx(&self, id: &str, content: String) -> Result<Vec<u8>, web::WebError> {
+        let (path, _, _, _) = self.resolve_doc(id).ok_or(web::WebError::NotFound)?;
+        let (_, hash) = date_hash_strings();
+        let stem = Self::display_name(&path);
+        let tmp_docx = std::env::temp_dir().join(format!("{}-{}.docx", stem, hash));
+        let tmp_str = tmp_docx.to_string_lossy().to_string();
+        let res = export_docx(self.app.clone(), tmp_str, content);
+        let out = match res {
+            Ok(()) => fs::read(&tmp_docx).map_err(|e| web::WebError::Internal(e.to_string())),
+            Err(e) => Err(web::WebError::Internal(e)),
+        };
+        let _ = fs::remove_file(&tmp_docx);
+        out
+    }
+
+    fn get_asset(&self, path: &str) -> Option<(Vec<u8>, String)> {
+        if let Some(asset) = self.app.asset_resolver().get(path.to_string()) {
+            let mime = if asset.mime_type.is_empty() {
+                web::guess_mime(path).to_string()
+            } else {
+                asset.mime_type
+            };
+            return Some((asset.bytes.to_vec(), mime));
+        }
+        None
+    }
+
+    fn subscribe_events(&self) -> broadcast::Receiver<web::WebEvent> {
+        self.app.state::<AppState>().web_events.subscribe()
+    }
+
+    fn watch_doc(&self, id: &str) -> Option<Box<dyn Send + Sync>> {
+        use notify::{EventKind, RecursiveMode, Watcher};
+
+        let (path, _, _, _) = self.resolve_doc(id)?;
+        let dir = path.parent().map(PathBuf::from)?;
+        let state: State<AppState> = self.app.state();
+
+        let mut watchers = state.web_watchers.lock().unwrap();
+        if let Some(entry) = watchers.get_mut(&path) {
+            entry.ref_count += 1;
+            return Some(Box::new(WebWatchGuard {
+                app: self.app.clone(),
+                path,
+            }));
+        }
+
+        let initial_hash = fs::read(&path).ok().map(|b| sha1_of(&b));
+        let app2 = self.app.clone();
+        let path2 = path.clone();
+        let doc_id = id.to_string();
+        let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+            let Ok(event) = res else { return };
+            if !matches!(event.kind, EventKind::Create(_) | EventKind::Modify(_))
+                || !event.paths.contains(&path2)
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let changed = {
+                let state: State<AppState> = app2.state();
+                let mut watchers = state.web_watchers.lock().unwrap();
+                let Some(entry) = watchers.get_mut(&path2) else {
+                    return;
+                };
+                let Ok(bytes) = fs::read(&path2) else { return };
+                let hash = sha1_of(&bytes);
+                if entry.last_hash == Some(hash) {
+                    return;
+                }
+                entry.last_hash = Some(hash);
+                String::from_utf8(bytes).ok().map(|c| (c, hex::encode(hash)))
+            };
+            if let Some((content, hash_hex)) = changed {
+                let _ = app2
+                    .state::<AppState>()
+                    .web_events
+                    .send(web::WebEvent::FileChanged {
+                        doc_id: doc_id.clone(),
+                        content,
+                        hash: hash_hex,
+                        origin_client_id: None,
+                    });
+            }
+        });
+        let mut watcher = watcher.ok()?;
+        if watcher.watch(&dir, RecursiveMode::NonRecursive).is_err() {
+            return None;
+        }
+        watchers.insert(
+            path.clone(),
+            WebWatchEntry {
+                ref_count: 1,
+                last_hash: initial_hash,
+                watcher: Some(watcher),
+            },
+        );
+        Some(Box::new(WebWatchGuard {
+            app: self.app.clone(),
+            path,
+        }))
+    }
+}
+
 /* ==== App setup ==== */
 
 fn create_home_window(app: &AppHandle) {
@@ -1250,6 +1896,11 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle();
+            if web_server_enabled(handle) {
+                if let Err(e) = start_web_server(handle) {
+                    eprintln!("Web server failed to start: {}", e);
+                }
+            }
             let args: Vec<String> = std::env::args().collect();
             if let Some(path) = path_argument(&args) {
                 let _ = create_doc_window(handle, Some(path), None);

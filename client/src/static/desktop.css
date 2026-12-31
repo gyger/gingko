@@ -90,3 +90,226 @@
 #file-save-indicator.fullscreen.dirty {
   opacity: 1;
 }
+
+/* ==== Embedded Web Server / Mobile Browser Mode ==== */
+
+html.web-mode #desktop-root {
+  top: 42px;
+  height: calc(var(--app-height, 100dvh) - 42px);
+}
+
+html.web-mode #shortcuts-tray:not(.open) {
+  top: 42px;
+}
+
+html.web-mode #file-save-indicator {
+  top: 50px;
+}
+
+#web-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 42px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  background: #f5f6f8;
+  color: #1f2937;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+#web-topbar .wt-left,
+#web-topbar .wt-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#web-topbar .wt-left {
+  flex: 1;
+}
+
+#web-topbar a.wt-btn,
+#web-topbar button.wt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+  font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+#web-topbar a.wt-btn:hover,
+#web-topbar button.wt-btn:hover {
+  background: #eceff3;
+}
+
+#web-topbar .wt-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#web-topbar .wt-badge {
+  display: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#web-topbar .wt-badge.visible {
+  display: inline-block;
+}
+
+#web-topbar .wt-ws-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9ca3af;
+  flex-shrink: 0;
+}
+
+#web-topbar .wt-ws-dot.connected {
+  background: #22c55e;
+}
+
+#web-topbar .wt-ws-dot.disconnected {
+  background: #ef4444;
+}
+
+#web-topbar-menu {
+  position: fixed;
+  top: 46px;
+  right: 10px;
+  z-index: 40;
+  min-width: 190px;
+  padding: 6px;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  display: none;
+}
+
+#web-topbar-menu.open {
+  display: block;
+}
+
+#web-topbar-menu .wt-menu-label {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+#web-topbar-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#web-topbar-menu button:hover {
+  background: #f3f4f6;
+}
+
+#web-topbar-menu hr {
+  margin: 6px 4px;
+  border: none;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+html.web-dark #web-topbar {
+  background: #1a1f26;
+  color: #e5e7eb;
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+html.web-dark #web-topbar a.wt-btn,
+html.web-dark #web-topbar button.wt-btn {
+  background: #252c36;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.web-dark #web-topbar a.wt-btn:hover,
+html.web-dark #web-topbar button.wt-btn:hover {
+  background: #303946;
+}
+
+html.web-dark #web-topbar-menu {
+  background: #1f252e;
+  color: #e5e7eb;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html.web-dark #web-topbar-menu .wt-menu-label {
+  color: #9ca3af;
+}
+
+html.web-dark #web-topbar-menu button:hover {
+  background: #2c3440;
+}
+
+html.web-dark #web-topbar-menu hr {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+@media only screen and (max-width: 28em) {
+  html.web-mode #desktop-root {
+    grid-template-columns: 1fr;
+    grid-template-rows: min-content 1fr min-content;
+    grid-template-areas:
+      "header-menu"
+      "document"
+      "bottom";
+  }
+
+  html.web-mode #file-save-indicator {
+    right: 12px;
+  }
+
+  html.web-mode #mobile-buttons {
+    grid-area: bottom;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  html.web-mode #mobile-buttons .mobile-button {
+    height: 44px;
+    align-items: center;
+  }
+}

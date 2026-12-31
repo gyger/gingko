@@ -1,0 +1,211 @@
+<!DOCTYPE HTML>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gingko Writer</title>
+  <link rel="shortcut icon" href="./leaf128.ico" type="image/x-icon">
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --border: #e2e6ec;
+      --text: #1c222b;
+      --muted: #647082;
+      --accent: #2c6e49;
+      --accent-soft: #e6f4ec;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --hover: #f0f3f7;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14171c;
+        --surface: #1d2129;
+        --border: #2c3340;
+        --text: #e8ecf2;
+        --muted: #929eae;
+        --accent: #6ee7a8;
+        --accent-soft: rgba(52, 211, 153, 0.14);
+        --warn: #fbbf24;
+        --warn-soft: rgba(251, 191, 36, 0.16);
+        --hover: #252b36;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 16px;
+    }
+    .brand img {
+      width: 24px;
+      height: 24px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+    .status-dot.online { background: #22c55e; }
+    .status-dot.offline { background: #ef4444; }
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px 14px 40px;
+    }
+    section {
+      margin-bottom: 24px;
+    }
+    h2 {
+      margin: 0 0 8px 4px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .doc-list {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .doc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      text-decoration: none;
+      color: inherit;
+      border-bottom: 1px solid var(--border);
+      min-height: 56px;
+      transition: background 0.12s ease;
+    }
+    .doc-row:last-child { border-bottom: none; }
+    .doc-row:hover, .doc-row:active { background: var(--hover); }
+    .doc-main {
+      min-width: 0;
+      flex: 1;
+    }
+    .doc-name {
+      font-size: 15px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .doc-meta {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge-open {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge-editing {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .chevron {
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1;
+    }
+    .empty {
+      padding: 18px 16px;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .error-banner {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #fee2e2;
+      color: #991b1b;
+      font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <img src="./leaf128.ico" alt="">
+      <span>Gingko Writer</span>
+    </div>
+    <div class="status">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">Connecting…</span>
+    </div>
+  </header>
+
+  <main>
+    <div id="error-banner" class="error-banner"></div>
+
+    <section>
+      <h2>Open on Desktop</h2>
+      <div id="open-list" class="doc-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recent Documents</h2>
+      <div id="recent-list" class="doc-list">
+        <div class="empty">Loading…</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./web-home.js"></script>
+</body>
+
+</html>
