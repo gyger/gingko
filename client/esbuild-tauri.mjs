@@ -58,6 +58,7 @@ await esbuild.build({
   entryPoints: [
     './src/tauri/renderer.js',
     './src/tauri/home.js',
+    './src/tauri/web-home.js',
     './src/tauri/shortcuts.js',
     './src/tauri/videos.js',
     './src/tauri/support.js'
