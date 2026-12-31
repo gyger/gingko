@@ -1,0 +1,51 @@
+Bottom: 536c6d64ea2db09bd9930d972db05b8217e2c3bb
+Top:    536c6d64ea2db09bd9930d972db05b8217e2c3bb
+Author: Samuel Gyger <2817811+gyger@users.noreply.github.com>
+Date:   2026-12-31 15:38:23 +0000
+
+Add embedded web server for remote/mobile browser access
+
+Purpose:
+Let the user continue working on documents open on their main computer
+(and recent documents) from a remote or phone browser, e.g. over
+Tailscale, coexisting with the Tauri desktop app on the same .gkw files.
+
+Approach:
+- Embed an axum HTTP + WebSocket server (client/src-tauri/src/web.rs)
+  running on Tauri's Tokio runtime, bound strictly to 127.0.0.1
+  (default port 4193, overridable via settings.json webServerPort or
+  GINGKO_WEB_PORT).
+- Toggle via File > Web Server CheckMenuItem across all windows,
+  persisted in settings.json as webServerEnabled (default off; also
+  supports GINGKO_WEB_SERVER=1).
+- Scope HTTP access exclusively to currently open desktop windows and
+  existing recent documents addressed by opaque 16-hex SHA-1 IDs
+  (doc_id_for_path), preventing arbitrary filesystem access.
+- Serve the bundled tauri-web/ assets (including KaTeX) straight from
+  app.asset_resolver() with zero duplicate bundling.
+- Two-way live sync: phone saves check baseHash for optimistic
+  concurrency (409 Conflict on stale writes), write through the same
+  .swp -> target path flow, emit file-changed to any open desktop
+  window, and broadcast over WebSocket (originClientId suppresses
+  self-save echoes). Desktop saves, external file-watcher reloads, and
+  desktop edit-mode changes broadcast live to connected browsers;
+  recent-only files use refcounted notify watchers while viewed.
+- Frontend transport adapter (client/src/tauri/bridge.js) switches
+  renderer.js between Tauri IPC and HTTP/WebSocket, handles conflict
+  prompts, browser downloads for TXT/JSON/DOCX export, and
+  visibilitychange resync on mobile wake.
+- Lightweight mobile landing page (web-home.html / web-home.js) lists
+  Open on Desktop (with live Open/Editing badges) and Recent Documents.
+- Browser-only top bar (#web-topbar, mounted on <html> so Elm's
+  Browser.document body ownership is untouched), dark-theme sync,
+  visualViewport height tracking for mobile soft keyboards, and
+  html.web-mode CSS wiring for the existing #mobile-buttons bar.
+
+Constraints:
+- Desktop app behaviour and UI are unchanged when the web server is off
+  and inside Tauri windows (html.web-mode is never set in Tauri).
+- No Elm modules are modified; upstream web app is untouched.
+- Never bind non-loopback interfaces or expose arbitrary file paths.
+- Keep desktop/web settings.json updates serialized under settings_lock.
+
+Notice: vibe-coded

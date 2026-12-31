@@ -1,7 +1,7 @@
 {
   "version": 5,
-  "prev": "39395d903e3daa31648b8a5aa167e17bb75d97fd",
-  "head": "9f3e78c4da2a8da62c734b64af4f78d0e888ee47",
+  "prev": "f1f1461a7509bb75533fdf1687c30f4ac377ebe4",
+  "head": "6b05cdc38c4438f53d466f30a37476653b5e8ba0",
   "applied": [
     "overlay-workflow",
     "tauri-desktop-app",
@@ -10,7 +10,8 @@
     "live-reload-on-disk-change",
     "windows-installer-ci",
     "katex-math",
-    "desktop-ui-polish"
+    "desktop-ui-polish",
+    "embedded-web-server"
   ],
   "unapplied": [],
   "hidden": [],
@@ -20,6 +21,9 @@
     },
     "desktop-ui-polish": {
       "oid": "9f3e78c4da2a8da62c734b64af4f78d0e888ee47"
+    },
+    "embedded-web-server": {
+      "oid": "6b05cdc38c4438f53d466f30a37476653b5e8ba0"
     },
     "katex-math": {
       "oid": "99f9470902237c42b80c0e6b341ea960bb3c14d6"
